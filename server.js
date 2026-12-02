@@ -141,7 +141,7 @@ function snapshot(c, withFood) {
     if ((segs.length - 1) % 2) { const t = segs[segs.length - 1]; pts.push(Math.round(t.x), Math.round(t.y)); }
     sn.push([o.id, o.name, o.hue, Math.round(o.r * 10), o.boost ? 1 : 0, Math.round(o.angle * 100), pts]);
   }
-  const msg = { t: 's', sn, cam: [Math.round(cx), Math.round(cy)],
+  const msg = { t: 's', st: Math.round(eng.time * 1000), sn, cam: [Math.round(cx), Math.round(cy)],
     me: s ? [Math.round(s.segs[0].x), Math.round(s.segs[0].y), Math.round(s.r * 10), Math.floor(s.mass), s.kills] : null };
   if (withFood) {
     const f = [];
@@ -155,7 +155,16 @@ function snapshot(c, withFood) {
 }
 
 let tickN = 0;
-function tick() {
+// stalni ritam: simulacija prati stvarno vrijeme (bez usporavanja pa ubrzavanja)
+let lastT = process.hrtime.bigint(), accMs = 0;
+function loop() {
+  const now = process.hrtime.bigint();
+  accMs += Number(now - lastT) / 1e6; lastT = now;
+  if (accMs > 200) accMs = 200;
+  let steps = 0;
+  while (accMs >= TICK * 1000 && steps < 4) { accMs -= TICK * 1000; steps++; tick(accMs < TICK * 1000 || steps === 4); }
+}
+function tick(send) {
   tickN++;
   let humans = 0;
   for (const c of clients) if (c.snake && c.snake.alive) humans++;
@@ -184,7 +193,7 @@ function tick() {
   if (hofChanged) { const m = JSON.stringify({ t: 'hof', l: hof }); for (const c of clients) wsSend(c.sock, m); }
 
   // snimke stanja: 30 Hz, hrana 5 Hz
-  {
+  if (send) {
     const withFood = tickN % 6 === 0;
     for (const c of clients) {
       if (c.sock.writableLength > 512 * 1024) continue; // spori klijent – preskoči
@@ -209,6 +218,6 @@ function tick() {
     for (const c of clients) if (now - c.last > 30000) c.sock.destroy();
   }
 }
-setInterval(tick, TICK * 1000);
+setInterval(loop, 5);
 
 server.listen(PORT, () => console.log(`GameNik server sluša na http://localhost:${PORT}`));

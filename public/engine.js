@@ -210,7 +210,9 @@
     }
 
     buildGrid() {
-      const grid = this.grid; grid.clear();
+      const grid = this.grid;
+      for (const c of grid.values()) c.length = 0;
+      if (grid.size > 6000) grid.clear();
       const C = CFG.CELL;
       for (const s of this.snakes.values()) {
         if (!s.alive) continue;
@@ -225,7 +227,9 @@
     }
 
     buildFoodGrid() {
-      const grid = this.fgrid; grid.clear();
+      const grid = this.fgrid;
+      for (const c of grid.values()) c.length = 0;
+      if (grid.size > 6000) grid.clear();
       const C = CFG.CELL;
       const f = this.food;
       for (let i = 0; i < f.length; i++) {

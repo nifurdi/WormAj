@@ -109,7 +109,7 @@
     }
     join(name, hue) { this.me = this.eng.addSnake(name, false, hue); }
     update(dt) {
-      let rest = Math.min(dt, 0.1);
+      let rest = Math.min(dt, 0.05);
       while (rest > 1e-4) {
         const st = Math.min(rest, 1 / 50);
         rest -= st;
@@ -160,7 +160,11 @@
     constructor(url) {
       this.kind = 'online';
       this.buf = []; this.food = []; this.lb = null; this.meId = null; this.R = 2600;
-      this.lastSend = 0; this.delay = 70; this.lastA = 0; this.lastB = false; this.closed = false; this.ready = false;
+      this.lastSend = 0; this.lastA = 0; this.lastB = false; this.closed = false; this.ready = false;
+      this.off = null;      // razlika lokalnog i serverskog sata (ms)
+      this.delay = 110;     // ostale gliste crtamo 110 ms u prošlosti – upija neravnomjeran ritam mreže
+      this.local = null;    // lokalna simulacija vlastite gliste
+      this.lastView = performance.now();
       this.ws = new WebSocket(url);
       this.ws.onmessage = (ev) => this.onMsg(ev.data);
       this.ws.onclose = () => { if (!this.closed) game.onDisconnect(this.ready); this.closed = true; };
@@ -168,12 +172,16 @@
       this.ping = setInterval(() => this.send({ t: 'p' }), 5000);
     }
     send(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
-    join(name, hue) { this.send({ t: 'j', n: name, h: hue }); }
+    join(name, hue) { this.local = null; this.send({ t: 'j', n: name, h: hue }); }
     onMsg(data) {
       let m; try { m = JSON.parse(data); } catch (e) { return; }
       if (m.t === 'w') { this.R = m.R; this.ready = true; game.onConnected(); }
-      else if (m.t === 'id') { this.meId = m.id; }
+      else if (m.t === 'id') { this.meId = m.id; this.local = null; }
       else if (m.t === 's') {
+        const now = performance.now();
+        const o = now - m.st;
+        // procjena sata: brži paket odmah snizi, inače polagano prati
+        if (this.off === null || o < this.off) this.off = o; else this.off += (o - this.off) * 0.02;
         const sn = new Map();
         for (const a of m.sn) {
           const fl = a[6], pts = [];
@@ -185,23 +193,19 @@
           for (let i = 0; i < fl.length; i += 4) f.push({ x: fl[i], y: fl[i + 1], r: fl[i + 2] / 10, hue: fl[i + 3] });
           this.food = f;
         }
-        const now = performance.now();
-        if (this.lastRx) { const gap = now - this.lastRx; this.gap = this.gap ? this.gap * 0.9 + gap * 0.1 : gap; }
-        this.lastRx = now;
-        // kašnjenje prilagođeno stvarnom ritmu poruka (oko 1,5 razmaka, 45–140 ms)
-        this.delay = Math.max(45, Math.min(140, (this.gap || 33) * 1.6));
-        this.buf.push({ tm: now, me: m.me, cam: m.cam, sn });
-        if (this.buf.length > 12) this.buf.shift();
+        this.buf.push({ st: m.st, rx: now, me: m.me, cam: m.cam, sn });
+        if (this.buf.length > 20) this.buf.shift();
       } else if (m.t === 'lb') {
         this.lb = {
           list: m.l.map((x) => ({ name: x[1], pct: x[2], me: x[0] === this.meId })),
           count: m.n, myRank: m.mr, myPct: m.mp, dots: m.d, humans: m.h,
         };
       } else if (m.t === 'kill') game.onKill(m.v, m.m);
-      else if (m.t === 'dead') { this.meId = null; game.onDeath(m); }
+      else if (m.t === 'dead') { this.meId = null; this.local = null; game.onDeath(m); }
       else if (m.t === 'hof') game.setOnlineHof(m.l);
     }
-    update() {
+    update(dt) {
+      if (dt != null) this.frameDt = Math.min(0.05, dt);
       const n = performance.now();
       const viewR = Math.ceil(Math.hypot(W, H) / 2 / cam.scale) + 80;
       if (n - this.lastSend > 15 && (Math.abs(E_angDiff(this.lastA, inp.angle)) > 0.005 || this.lastB !== inp.boost || n - this.lastSend > 250)) {
@@ -209,49 +213,74 @@
         this.lastA = inp.angle; this.lastB = inp.boost; this.lastSend = n;
       }
     }
+    // vlastita glista: lokalno se kreće svaki okvir (100% glatko), server je samo lagano ispravlja
+    stepLocal(mine, me, last, now, dt) {
+      const C = E.CFG;
+      const age = Math.min(0.15, Math.max(0, (now - this.off - last.st) / 1000));
+      const sSp = mine.boost ? C.BOOST_SPEED : C.SPEED;
+      const ex = mine.pts[0].x + Math.cos(mine.angle) * sSp * age;
+      const ey = mine.pts[0].y + Math.sin(mine.angle) * sSp * age;
+      let L = this.local;
+      if (!L || Math.hypot(L.x - ex, L.y - ey) > 260) {
+        const path = mine.pts.slice().reverse().map((p) => ({ x: p.x, y: p.y }));
+        L = this.local = { x: ex, y: ey, angle: mine.angle, path };
+        path.push({ x: ex, y: ey });
+      }
+      const maxT = (C.TURN / (1 + (mine.r - 9) / 55)) * dt;
+      L.angle += Math.max(-maxT, Math.min(maxT, E_angDiff(L.angle, inp.angle)));
+      const sp = (inp.boost && me[3] > C.MIN_BOOST_MASS ? C.BOOST_SPEED : C.SPEED) * dt;
+      L.x += Math.cos(L.angle) * sp; L.y += Math.sin(L.angle) * sp;
+      // nježna korekcija: bočno do 40 px/s, uzduž do 8 px/s – brzina ostaje ujednačena
+      const cx = Math.cos(L.angle), cy = Math.sin(L.angle);
+      const exx = ex - L.x, eyy = ey - L.y;
+      const along = exx * cx + eyy * cy, perp = -exx * cy + eyy * cx;
+      const ca = Math.max(-8, Math.min(8, along * 0.6)) * dt, cp = Math.max(-40, Math.min(40, perp * 2)) * dt;
+      L.x += cx * ca - cy * cp; L.y += cy * ca + cx * cp;
+      L.path.push({ x: L.x, y: L.y });
+      // duljina tijela prema serveru
+      let blen = 0;
+      for (let i = 1; i < mine.pts.length; i++) blen += Math.hypot(mine.pts[i].x - mine.pts[i - 1].x, mine.pts[i].y - mine.pts[i - 1].y);
+      let acc = 0, cut = 0;
+      for (let i = L.path.length - 1; i > 0; i--) {
+        acc += Math.hypot(L.path[i].x - L.path[i - 1].x, L.path[i].y - L.path[i - 1].y);
+        if (acc > blen + 10) { cut = i - 1; break; }
+      }
+      if (cut > 0) L.path.splice(0, cut);
+      const pts = new Array(L.path.length);
+      for (let i = 0; i < L.path.length; i++) pts[i] = L.path[L.path.length - 1 - i];
+      return pts;
+    }
     view() {
       const b = this.buf;
       if (!b.length) return null;
-      const rt = performance.now() - this.delay;
+      const now = performance.now();
+      const dt = this.frameDt || 1 / 60;
+      this.frameDt = 0;
+      const rt = now - this.off - this.delay; // vrijeme na serveru koje crtamo
       let A = b[0], B = b[0];
-      for (let i = 0; i < b.length; i++) {
-        if (b[i].tm <= rt) { A = b[i]; B = b[i + 1] || b[i]; }
-      }
-      const al = B === A ? 1 : Math.max(0, Math.min(1, (rt - A.tm) / (B.tm - A.tm)));
-      const L = (a, c) => a + (c - a) * al;
+      for (let i = 0; i < b.length; i++) if (b[i].st <= rt) { A = b[i]; B = b[i + 1] || b[i]; }
+      const al = B === A ? 1 : Math.max(0, Math.min(1, (rt - A.st) / (B.st - A.st)));
+      const Lp = (a, c) => a + (c - a) * al;
       const snakes = [];
       for (const sb of B.sn.values()) {
+        if (sb.id === this.meId) continue;
         const sa = A.sn.get(sb.id);
         if (!sa || sa === sb) { snakes.push(sb); continue; }
         const n = Math.min(sa.pts.length, sb.pts.length), pts = new Array(sb.pts.length);
         for (let i = 0; i < sb.pts.length; i++) {
-          pts[i] = i < n ? { x: L(sa.pts[i].x, sb.pts[i].x), y: L(sa.pts[i].y, sb.pts[i].y) } : sb.pts[i];
+          pts[i] = i < n ? { x: Lp(sa.pts[i].x, sb.pts[i].x), y: Lp(sa.pts[i].y, sb.pts[i].y) } : sb.pts[i];
         }
-        snakes.push({ id: sb.id, name: sb.name, hue: sb.hue, r: L(sa.r, sb.r), boost: sb.boost, angle: sb.angle, pts });
+        snakes.push({ id: sb.id, name: sb.name, hue: sb.hue, r: Lp(sa.r, sb.r), boost: sb.boost, angle: sb.angle, pts });
       }
-      // predviđanje: vlastitu glistu crtamo odmah, bez čekanja servera
       const last = b[b.length - 1];
       const mine = this.meId != null ? last.sn.get(this.meId) : null;
       if (mine && last.me && mine.pts.length) {
-        const dtp = Math.min(0.12, (performance.now() - last.tm) / 1000);
-        const C = E.CFG;
-        const maxT = (C.TURN / (1 + (mine.r - 9) / 55)) * dtp;
-        const d = E_angDiff(mine.angle, inp.angle);
-        const ang = mine.angle + Math.max(-maxT, Math.min(maxT, d));
-        const sp = (inp.boost && last.me[3] > C.MIN_BOOST_MASS ? C.BOOST_SPEED : C.SPEED) * dtp;
-        const h = mine.pts[0];
-        const ph = { x: h.x + Math.cos(ang) * sp, y: h.y + Math.sin(ang) * sp };
-        const idx = snakes.findIndex((x) => x.id === this.meId);
-        const ps = { id: mine.id, name: mine.name, hue: mine.hue, r: mine.r, boost: mine.boost, angle: ang, pts: [ph].concat(mine.pts) };
-        if (idx >= 0) snakes[idx] = ps; else snakes.push(ps);
-        return { me: { id: this.meId, x: ph.x, y: ph.y, r: mine.r, mass: last.me[3], kills: last.me[4] }, snakes, food: this.food, R: this.R, lb: this.lb, cam: last.cam };
+        const pts = this.stepLocal(mine, last.me, last, now, dt);
+        const L = this.local;
+        snakes.push({ id: mine.id, name: mine.name, hue: mine.hue, r: mine.r, boost: inp.boost && last.me[3] > E.CFG.MIN_BOOST_MASS, angle: L.angle, pts });
+        return { me: { id: this.meId, x: L.x, y: L.y, r: mine.r, mass: last.me[3], kills: last.me[4] }, snakes, food: this.food, R: this.R, lb: this.lb, cam: last.cam };
       }
-      let me = null;
-      if (B.me) {
-        const am = A.me || B.me;
-        me = { id: this.meId, x: L(am[0], B.me[0]), y: L(am[1], B.me[1]), r: L(am[2], B.me[2]) / 10, mass: B.me[3], kills: B.me[4] };
-      }
-      return { me, snakes, food: this.food, R: this.R, lb: this.lb, cam: B.cam };
+      return { me: null, snakes, food: this.food, R: this.R, lb: this.lb, cam: B.cam };
     }
     close() { this.closed = true; clearInterval(this.ping); try { this.ws.close(); } catch (e) { /* */ } }
   }
@@ -617,6 +646,7 @@
       if (view.me.mass > game.prevMass + 0.4 && game.prevMass > 0) sEat();
       game.prevMass = view.me.mass;
     }
+    if (window.__gnDbg && view && view.me) window.__gnDbg.push([now, view.me.x, view.me.y]);
     render(view, dt, now / 1000);
     if (game.mode !== 'menu') updateHud(view, dt);
     requestAnimationFrame(frame);
