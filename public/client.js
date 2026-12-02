@@ -6,7 +6,8 @@
   const cvs = $('c'), ctx = cvs.getContext('2d');
   let W = 0, H = 0, DPR = 1;
   function resize() {
-    DPR = Math.min(2, window.devicePixelRatio || 1);
+    const touchDev = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    DPR = Math.min(touchDev ? 1.5 : 2, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
     cvs.width = Math.floor(W * DPR); cvs.height = Math.floor(H * DPR);
   }
@@ -49,7 +50,7 @@
   const inp = { angle: 0, mx: W / 2 + 100, my: H / 2, mouseB: false, keyB: false, touchB: false, get boost() { return this.mouseB || this.keyB || this.touchB; } };
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   if (isTouch) document.body.classList.add('touch');
-  window.addEventListener('mousemove', (e) => { inp.mx = e.clientX; inp.my = e.clientY; });
+  window.addEventListener('mousemove', (e) => { inp.mx = e.clientX; inp.my = e.clientY; inp.touchAngle = null; });
   cvs.addEventListener('mousedown', (e) => { if (e.button === 0) inp.mouseB = true; });
   window.addEventListener('mouseup', () => { inp.mouseB = false; });
   window.addEventListener('keydown', (e) => {
@@ -60,22 +61,40 @@
     }
   });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') inp.keyB = false; });
+  // virtualni joystick: prst se povlači od mjesta gdje je dotaknuo ekran, smjer se mijenja odmah
   let steerTouch = null;
+  const joy = { on: false, ax: 0, ay: 0, x: 0, y: 0 };
+  inp.touchAngle = null;
+  const JOY_R = 60;
+  function joyMove(x, y) {
+    joy.x = x; joy.y = y;
+    let dx = x - joy.ax, dy = y - joy.ay;
+    const d = Math.hypot(dx, dy);
+    if (d > 6) inp.touchAngle = Math.atan2(dy, dx);
+    if (d > JOY_R) { joy.ax = x - (dx / d) * JOY_R; joy.ay = y - (dy / d) * JOY_R; }
+  }
   cvs.addEventListener('touchstart', (e) => {
     for (const t of e.changedTouches) {
-      if (steerTouch === null) { steerTouch = t.identifier; inp.mx = t.clientX; inp.my = t.clientY; }
-      else inp.touchB = true; // drugi prst = turbo
+      if (steerTouch === null) {
+        steerTouch = t.identifier; joy.on = true; joy.ax = t.clientX; joy.ay = t.clientY; joy.x = t.clientX; joy.y = t.clientY;
+      } else inp.touchB = true; // drugi prst = turbo
     }
     e.preventDefault();
   }, { passive: false });
   cvs.addEventListener('touchmove', (e) => {
-    for (const t of e.changedTouches) if (t.identifier === steerTouch) { inp.mx = t.clientX; inp.my = t.clientY; }
+    for (const t of e.changedTouches) if (t.identifier === steerTouch) joyMove(t.clientX, t.clientY);
     e.preventDefault();
+    sendNow();
   }, { passive: false });
   const endTouch = (e) => {
-    for (const t of e.changedTouches) { if (t.identifier === steerTouch) steerTouch = null; else inp.touchB = false; }
+    for (const t of e.changedTouches) { if (t.identifier === steerTouch) { steerTouch = null; joy.on = false; } else inp.touchB = false; }
   };
   cvs.addEventListener('touchend', endTouch); cvs.addEventListener('touchcancel', endTouch);
+  function currentAngle() {
+    if (isTouch && inp.touchAngle !== null) return inp.touchAngle;
+    return Math.atan2(inp.my - H / 2, inp.mx - W / 2);
+  }
+  function sendNow() { inp.angle = currentAngle(); if (game.src && game.src.kind === 'online') game.src.update(); }
   const bb = $('boostBtn');
   bb.addEventListener('touchstart', (e) => { inp.touchB = true; e.preventDefault(); e.stopPropagation(); }, { passive: false });
   bb.addEventListener('touchend', (e) => { inp.touchB = false; e.preventDefault(); });
@@ -90,9 +109,10 @@
     }
     join(name, hue) { this.me = this.eng.addSnake(name, false, hue); }
     update(dt) {
-      this.acc += Math.min(dt, 0.25);
-      const st = 1 / 60;
-      while (this.acc >= st) {
+      let rest = Math.min(dt, 0.1);
+      while (rest > 1e-4) {
+        const st = Math.min(rest, 1 / 50);
+        rest -= st;
         if (this.me && this.me.alive) this.eng.setInput(this.me.id, inp.angle, inp.boost);
         const ev = this.eng.step(st);
         for (const x of ev) {
@@ -100,7 +120,6 @@
           if (x.t === 'kill' && x.id === this.me.id) game.onKill(x.victim, x.vmass);
           if (x.t === 'death' && x.id === this.me.id) { this.me = null; game.onDeath(x); }
         }
-        this.acc -= st;
       }
       this.lbT -= dt;
       if (this.lbT <= 0) {
@@ -141,7 +160,7 @@
     constructor(url) {
       this.kind = 'online';
       this.buf = []; this.food = []; this.lb = null; this.meId = null; this.R = 2600;
-      this.lastSend = 0; this.lastA = 0; this.lastB = false; this.closed = false; this.ready = false;
+      this.lastSend = 0; this.delay = 70; this.lastA = 0; this.lastB = false; this.closed = false; this.ready = false;
       this.ws = new WebSocket(url);
       this.ws.onmessage = (ev) => this.onMsg(ev.data);
       this.ws.onclose = () => { if (!this.closed) game.onDisconnect(this.ready); this.closed = true; };
@@ -166,7 +185,12 @@
           for (let i = 0; i < fl.length; i += 4) f.push({ x: fl[i], y: fl[i + 1], r: fl[i + 2] / 10, hue: fl[i + 3] });
           this.food = f;
         }
-        this.buf.push({ tm: performance.now(), me: m.me, cam: m.cam, sn });
+        const now = performance.now();
+        if (this.lastRx) { const gap = now - this.lastRx; this.gap = this.gap ? this.gap * 0.9 + gap * 0.1 : gap; }
+        this.lastRx = now;
+        // kašnjenje prilagođeno stvarnom ritmu poruka (oko 1,5 razmaka, 45–140 ms)
+        this.delay = Math.max(45, Math.min(140, (this.gap || 33) * 1.6));
+        this.buf.push({ tm: now, me: m.me, cam: m.cam, sn });
         if (this.buf.length > 12) this.buf.shift();
       } else if (m.t === 'lb') {
         this.lb = {
@@ -180,7 +204,7 @@
     update() {
       const n = performance.now();
       const viewR = Math.ceil(Math.hypot(W, H) / 2 / cam.scale) + 80;
-      if (n - this.lastSend > 33 && (Math.abs(E_angDiff(this.lastA, inp.angle)) > 0.01 || this.lastB !== inp.boost || n - this.lastSend > 250)) {
+      if (n - this.lastSend > 15 && (Math.abs(E_angDiff(this.lastA, inp.angle)) > 0.005 || this.lastB !== inp.boost || n - this.lastSend > 250)) {
         this.send({ t: 'i', a: +inp.angle.toFixed(3), b: inp.boost ? 1 : 0, v: viewR });
         this.lastA = inp.angle; this.lastB = inp.boost; this.lastSend = n;
       }
@@ -188,7 +212,7 @@
     view() {
       const b = this.buf;
       if (!b.length) return null;
-      const rt = performance.now() - 95;
+      const rt = performance.now() - this.delay;
       let A = b[0], B = b[0];
       for (let i = 0; i < b.length; i++) {
         if (b[i].tm <= rt) { A = b[i]; B = b[i + 1] || b[i]; }
@@ -274,8 +298,7 @@
       if (x < vx0 - r || x > vx1 + r || y < vy0 - r || y > vy1 + r) continue;
       ctx.fillStyle = ((i + Math.floor(t * (s.boost ? 14 : 4))) % 6) < 3 ? c1 : c2;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
-      ctx.fillStyle = c3;
-      ctx.beginPath(); ctx.arc(x - r * 0.28, y - r * 0.3, r * 0.38, 0, 6.283); ctx.fill();
+      if (i % 2 === 0) { ctx.fillStyle = c3; ctx.beginPath(); ctx.arc(x - r * 0.28, y - r * 0.3, r * 0.38, 0, 6.283); ctx.fill(); }
     }
     // oči
     const hx = out[0], hy = out[1];
@@ -365,6 +388,12 @@
       game.flash = Math.max(0, game.flash - dt * 2.5);
     }
     if (game.mode === 'play' || game.mode === 'dead') drawMinimap(view);
+    if (joy.on && game.mode === 'play') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(joy.ax, joy.ay, JOY_R, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.beginPath(); ctx.arc(joy.x, joy.y, 22, 0, 6.283); ctx.fill();
+    }
   }
 
   function drawMinimap(view) {
@@ -562,7 +591,7 @@
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    inp.angle = Math.atan2(inp.my - H / 2, inp.mx - W / 2);
+    inp.angle = currentAngle();
     // pozadinski offline svijet uvijek živi u izborniku
     if (game.src !== game.backdrop && game.mode === 'menu') game.backdrop.update(dt);
     game.src.update(dt);

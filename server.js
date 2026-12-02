@@ -183,8 +183,8 @@ function tick() {
   }
   if (hofChanged) { const m = JSON.stringify({ t: 'hof', l: hof }); for (const c of clients) wsSend(c.sock, m); }
 
-  // snimke stanja: 15 Hz, hrana 5 Hz
-  if (tickN % 2 === 0) {
+  // snimke stanja: 30 Hz, hrana 5 Hz
+  {
     const withFood = tickN % 6 === 0;
     for (const c of clients) {
       if (c.sock.writableLength > 512 * 1024) continue; // spori klijent – preskoči
