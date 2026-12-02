@@ -65,12 +65,12 @@
   let steerTouch = null;
   const joy = { on: false, ax: 0, ay: 0, x: 0, y: 0 };
   inp.touchAngle = null;
-  const JOY_R = 60;
+  const JOY_R = 45;
   function joyMove(x, y) {
     joy.x = x; joy.y = y;
     let dx = x - joy.ax, dy = y - joy.ay;
     const d = Math.hypot(dx, dy);
-    if (d > 6) inp.touchAngle = Math.atan2(dy, dx);
+    if (d > 3) inp.touchAngle = Math.atan2(dy, dx);
     if (d > JOY_R) { joy.ax = x - (dx / d) * JOY_R; joy.ay = y - (dy / d) * JOY_R; }
   }
   cvs.addEventListener('touchstart', (e) => {
@@ -228,6 +228,23 @@
           pts[i] = i < n ? { x: L(sa.pts[i].x, sb.pts[i].x), y: L(sa.pts[i].y, sb.pts[i].y) } : sb.pts[i];
         }
         snakes.push({ id: sb.id, name: sb.name, hue: sb.hue, r: L(sa.r, sb.r), boost: sb.boost, angle: sb.angle, pts });
+      }
+      // predviđanje: vlastitu glistu crtamo odmah, bez čekanja servera
+      const last = b[b.length - 1];
+      const mine = this.meId != null ? last.sn.get(this.meId) : null;
+      if (mine && last.me && mine.pts.length) {
+        const dtp = Math.min(0.12, (performance.now() - last.tm) / 1000);
+        const C = E.CFG;
+        const maxT = (C.TURN / (1 + (mine.r - 9) / 55)) * dtp;
+        const d = E_angDiff(mine.angle, inp.angle);
+        const ang = mine.angle + Math.max(-maxT, Math.min(maxT, d));
+        const sp = (inp.boost && last.me[3] > C.MIN_BOOST_MASS ? C.BOOST_SPEED : C.SPEED) * dtp;
+        const h = mine.pts[0];
+        const ph = { x: h.x + Math.cos(ang) * sp, y: h.y + Math.sin(ang) * sp };
+        const idx = snakes.findIndex((x) => x.id === this.meId);
+        const ps = { id: mine.id, name: mine.name, hue: mine.hue, r: mine.r, boost: mine.boost, angle: ang, pts: [ph].concat(mine.pts) };
+        if (idx >= 0) snakes[idx] = ps; else snakes.push(ps);
+        return { me: { id: this.meId, x: ph.x, y: ph.y, r: mine.r, mass: last.me[3], kills: last.me[4] }, snakes, food: this.food, R: this.R, lb: this.lb, cam: last.cam };
       }
       let me = null;
       if (B.me) {
