@@ -14,7 +14,7 @@
     BOOST_SPEED: 360,
     BOOST_COST: 9,
     MIN_BOOST_MASS: 16,
-    TURN: 4.8,
+    TURN: 7.2,
     CELL: 80,
     DROP_TTL: 50,
     MAX_SEGS: 420,
@@ -189,7 +189,7 @@
 
     move(s, dt) {
       s.r = radiusOf(s.mass);
-      const maxTurn = (CFG.TURN / (1 + (s.r - 9) / 28)) * dt;
+      const maxTurn = (CFG.TURN / (1 + (s.r - 9) / 55)) * dt;
       const d = angDiff(s.angle, s.target);
       s.angle += Math.max(-maxTurn, Math.min(maxTurn, d));
       s.boost = s.wantBoost && s.mass > CFG.MIN_BOOST_MASS;
