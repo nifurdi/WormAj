@@ -344,12 +344,23 @@
       const ai = s.ai;
       ai.t -= dt;
       if (ai.t > 0) return;
-      ai.t = 0.05 + (1 - ai.skill) * 0.12 + Math.random() * 0.04;
+      const dtk = 0.05 + (1 - ai.skill) * 0.12 + Math.random() * 0.04;
+      ai.t = dtk;
       const h = s.segs[0], r = s.r;
+      ai.escape = (ai.escape || 0) - dtk;
+      ai.chk = (ai.chk || 0) - dtk;
+      if (ai.chk <= 0) {
+        if (ai.px != null && Math.hypot(h.x - ai.px, h.y - ai.py) < 220 && ai.escape <= 0) {
+          ai.escape = 1.6;
+          const toC = Math.atan2(-h.y, -h.x);
+          ai.escapeA = Math.hypot(h.x, h.y) > this.R * 0.5 ? toC + (Math.random() - 0.5) : Math.random() * TAU;
+        }
+        ai.px = h.x; ai.py = h.y; ai.chk = 2.5;
+      }
       let goal = null, boost = false;
 
       // lov: presijeci put manjoj zmiji
-      if (ai.aggr > 0.35 && s.mass > 25) {
+      if (ai.aggr > 0.35 && s.mass > 25 && !(ai.escape > 0)) {
         let best = null, bd = 420 * 420;
         for (const o of this.snakes.values()) {
           if (o === s || !o.alive || o.mass > s.mass * 1.4) continue;
@@ -366,6 +377,8 @@
         }
       }
       // hrana
+      const turnR = CFG.SPEED / (CFG.TURN / (1 + (r - 9) / 55));
+      if (goal === null && ai.escape > 0) { goal = ai.escapeA; }
       if (goal === null) {
         let best = null, bs = 0;
         const f = this.food;
@@ -375,7 +388,9 @@
           const d2 = dx * dx + dy * dy;
           if (d2 > 520 * 520) continue;
           const d = Math.sqrt(d2);
-          const facing = Math.cos(angDiff(s.angle, Math.atan2(dy, dx)));
+          const off = Math.abs(angDiff(s.angle, Math.atan2(dy, dx)));
+          if (d < turnR * 2.2 && Math.sin(off) * d < turnR * 1.1 && off > 0.35) continue;
+          const facing = Math.cos(off);
           const sc = (p.v / (d + 40)) * (0.55 + 0.45 * facing);
           if (sc > bs) { bs = sc; best = p; }
         }
@@ -412,7 +427,7 @@
       for (const f of [0.35, 0.7, 1]) {
         const x = h.x + ca * look * f, y = h.y + sa * look * f;
         if (x * x + y * y > lim) return false;
-        if (this.hitAt(x, y, s.r + 14, s, 12)) return false;
+        if (this.hitAt(x, y, s.r + 14, s, null)) return false;
       }
       return true;
     }
