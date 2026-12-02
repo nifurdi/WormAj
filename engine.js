@@ -241,7 +241,8 @@
     }
 
     // vraća prvi sudar (zmija, indeks) unutar radijusa oko točke, ignorira 'self'
-    hitAt(x, y, rad, self, selfSkip) {
+    hitAt(x, y, rad, self, selfSkip, bodyK) {
+      if (bodyK == null) bodyK = 1;
       const C = CFG.CELL;
       const reach = rad + 46;
       const cx0 = Math.floor((x - reach) / C), cx1 = Math.floor((x + reach) / C);
@@ -256,7 +257,7 @@
             if (o === self && (selfSkip == null || i < selfSkip)) continue;
             const g = o.segs[i];
             if (!g) continue;
-            const rr = rad + o.r;
+            const rr = rad + o.r * bodyK;
             const dx = g.x - x, dy = g.y - y;
             if (dx * dx + dy * dy < rr * rr) return { o, i };
           }
@@ -292,23 +293,32 @@
     }
 
     collisions() {
-      const dead = [];
+      // Pravedna pravila (jednaka za ljude i botove):
+      //  - smrt samo kad se glava stvarno preklopi s tuđim tijelom (vidljiv dodir, ~20 % preklapanja)
+      //  - tko se glavom zabije u tuđe tijelo – gine on, nikad onaj u koga je udario
+      //  - glava u glavu: gine onaj tko se zaletio; ako su išli ravno jedan u drugog – oba
+      const dead = new Map();
+      const mark = (v, k, why) => { if (!dead.has(v)) dead.set(v, [k, why]); };
       const R = this.R;
       for (const s of this.snakes.values()) {
         if (!s.alive) continue;
         const h = s.segs[0];
-        if (h.x * h.x + h.y * h.y > (R - s.r * 0.5) ** 2) { dead.push([s, null, 'wall']); continue; }
-        const hit = this.hitAt(h.x, h.y, s.r * 0.7, s, null);
-        if (hit) {
-          if (hit.i === 0) {
-            // glava u glavu: manji gubi (jednaki – oba)
-            if (s.mass <= hit.o.mass) dead.push([s, hit.o, 'head']);
-          } else {
-            dead.push([s, hit.o, 'body']);
-          }
+        if (h.x * h.x + h.y * h.y > (R - s.r * 0.5) ** 2) { mark(s, null, 'wall'); continue; }
+        const hit = this.hitAt(h.x, h.y, s.r * 0.8, s, null, 0.8);
+        if (!hit) continue;
+        const o = hit.o;
+        if (hit.i <= 3) {
+          const oh = o.segs[0];
+          const dA = Math.cos(angDiff(s.angle, Math.atan2(oh.y - h.y, oh.x - h.x)));
+          const dB = Math.cos(angDiff(o.angle, Math.atan2(h.y - oh.y, h.x - oh.x)));
+          if (dA > dB + 0.3) mark(s, o, 'head');
+          else if (dB > dA + 0.3) mark(o, s, 'head');
+          else { mark(s, o, 'head'); mark(o, s, 'head'); }
+        } else {
+          mark(s, o, 'body');
         }
       }
-      for (const [s, k, why] of dead) this.kill(s, k, why);
+      for (const [s, [k, why]] of dead) this.kill(s, k, why);
     }
 
     eat() {
