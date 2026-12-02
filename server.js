@@ -1,4 +1,4 @@
-/* GameNik – online poslužitelj (Node 18+, bez vanjskih paketa) */
+/* WormAj – online poslužitelj (Node 18+, bez vanjskih paketa) */
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -220,4 +220,4 @@ function tick(send) {
 }
 setInterval(loop, 5);
 
-server.listen(PORT, () => console.log(`GameNik server sluša na http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`WormAj server sluša na http://localhost:${PORT}`));

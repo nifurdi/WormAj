@@ -1,4 +1,4 @@
-/* GameNik – klijent: crtanje, upravljanje, offline i online način */
+/* WormAj – klijent: crtanje, upravljanje, offline i online način */
 (() => {
   'use strict';
   const E = window.GameEngine;

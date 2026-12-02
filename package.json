@@ -1,7 +1,7 @@
 {
-  "name": "gamenik",
+  "name": "wormaj",
   "version": "1.0.0",
-  "description": "GameNik – zarazna .io igra: pojedi ili budi pojeden. Offline protiv botova ili online protiv ljudi.",
+  "description": "WormAj – zarazna .io igra: pojedi ili budi pojeden. Offline protiv botova ili online protiv ljudi.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

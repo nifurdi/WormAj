@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#070b14">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🐍%3C/text%3E%3C/svg%3E">
-<title>GameNik – pojedi ili budi pojeden</title>
+<title>WormAj – pojedi ili budi pojeden</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   html,body{height:100%;overflow:hidden;background:#070b14;color:#e8f0ff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -31,7 +31,7 @@
   #muteBtn{position:absolute;left:12px;top:10px;pointer-events:auto;background:rgba(10,16,30,.6);border:1px solid rgba(120,160,255,.2);color:#fff;border-radius:10px;padding:6px 9px;font-size:16px;cursor:pointer}
   .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at center,rgba(7,11,20,.55),rgba(7,11,20,.88))}
   .card{width:min(440px,100%);background:rgba(14,22,40,.92);border:1px solid rgba(120,160,255,.22);border-radius:20px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.5);max-height:100%;overflow:auto}
-  .logo{font-size:44px;font-weight:900;letter-spacing:-.02em;text-align:center;background:linear-gradient(90deg,#5dffb0,#59c3ff,#c77dff,#ff6b9a);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .logo{font-size:48px;font-weight:900;letter-spacing:-.02em;text-align:center;line-height:1.1}.logo .lw{color:#5dffb0;text-shadow:0 0 18px rgba(93,255,176,.45)}.logo .la{color:#ff6b9a;text-shadow:0 0 18px rgba(255,107,154,.45)}
   .tag{text-align:center;color:#9fb2d8;font-size:14px;margin:2px 0 16px}
   input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(120,160,255,.3);background:#0a1222;color:#fff;font-size:17px;outline:none;user-select:text;-webkit-user-select:text}
   input:focus{border-color:#59c3ff}
@@ -79,7 +79,7 @@
 
 <div id="menu" class="overlay">
   <div class="card">
-    <div class="logo">GameNik</div>
+    <div class="logo"><span class="lw">Worm</span><span class="la">Aj</span></div>
     <div class="tag">Pojedi ili budi pojeden. Samo još jedna runda…</div>
     <input id="name" maxlength="16" placeholder="Tvoje ime" autocomplete="off">
     <div class="btns">

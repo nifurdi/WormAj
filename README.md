@@ -1,4 +1,4 @@
-# 🐍 GameNik
+# 🐍 WormAj
 
 Primitivna, ali zarazna .io igra: **pojedi ili budi pojeden**.
 
