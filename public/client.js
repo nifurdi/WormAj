@@ -162,7 +162,7 @@
       this.buf = []; this.food = []; this.lb = null; this.meId = null; this.R = 2600;
       this.lastSend = 0; this.lastA = 0; this.lastB = false; this.closed = false; this.ready = false;
       this.off = null;      // razlika lokalnog i serverskog sata (ms)
-      this.delay = 110;     // ostale gliste crtamo 110 ms u prošlosti – upija neravnomjeran ritam mreže
+      this.delay = 70;      // ostale gliste crtamo 70 ms u prošlosti – što bliže stvarnom stanju na serveru
       this.local = null;    // lokalna simulacija vlastite gliste
       this.lastView = performance.now();
       this.ws = new WebSocket(url);
@@ -608,7 +608,7 @@
       if (navigator.vibrate) try { navigator.vibrate([80, 40, 120]); } catch (e) { /* */ }
       this.deathAt = { x: d.x, y: d.y };
       const why = d.reason === 'wall' ? 'Udario si u rub svijeta.'
-        : d.reason === 'head' ? `Sudar glavom u glavu s igračem ${d.killer} – veći je pobijedio.`
+        : d.reason === 'head' ? `Zaletio si se glavom u glavu igrača ${d.killer}.`
           : `Zabio si se glavom u tijelo igrača ${d.killer}.`;
       $('deadTitle').textContent = d.reason === 'wall' ? 'Bum!' : 'Pojeden si!';
       $('deadWhy').textContent = why;
