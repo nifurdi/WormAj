@@ -1,4 +1,4 @@
-/* GameNik – zajednički game engine (koristi ga i preglednik i Node server) */
+/* WormAj – zajednički game engine (koristi ga i preglednik i Node server) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.GameEngine = factory();
