@@ -1,5 +1,7 @@
 # 🐍 WormAj
 
+**Igraj odmah:** https://gamenik-gns3.onrender.com
+
 Primitivna, ali zarazna .io igra: **pojedi ili budi pojeden**.
 
 - Upravljaš bićem koje raste skupljajući svjetleće kuglice po mapi.

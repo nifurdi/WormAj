@@ -63,7 +63,7 @@
   .grid3 b{display:block;font-size:22px;color:#ffd76a}
   .grid3 span{font-size:11px;color:#8ea2c8;text-transform:uppercase;letter-spacing:.08em}
   .rec{text-align:center;color:#5dffb0;font-weight:800;margin-top:10px;font-size:18px}
-  #conn{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(14,22,40,.95);padding:16px 22px;border-radius:14px;border:1px solid rgba(120,160,255,.3)}
+  #conn{z-index:20;min-width:270px;text-align:center;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(14,22,40,.95);padding:16px 22px;border-radius:14px;border:1px solid rgba(120,160,255,.3)}
 </style>
 </head>
 <body>
@@ -87,7 +87,7 @@
       <button class="big on" id="playOn">🌐 Online<br><small>protiv ljudi</small></button>
     </div>
     <details id="srvBox"><summary>Online poslužitelj</summary>
-      <input id="srv" placeholder="wss://tvoj-server.onrender.com">
+      <input id="srv" placeholder="prazno = javni WormAj server">
     </details>
     <div class="help">
       <b>Upravljanje:</b> miš/prst usmjerava, <b>klik / razmak / TURBO</b> ubrzava (troši volumen).<br>

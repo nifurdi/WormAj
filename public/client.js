@@ -502,10 +502,19 @@
   /* ---------- poslužitelj ---------- */
   const sameOriginServer = /^https?:$/.test(location.protocol);
   let serverOk = false;
-  function defaultWs() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host; }
+  const PLAY_URL = 'https://gamenik-gns3.onrender.com';   // javna online igra
+  const PUBLIC_WS = 'wss://gamenik-gns3.onrender.com';
+  // ako okruženje (npr. Claude kartica) zabrani spajanje, odmah ponudi otvaranje u pregledniku
+  document.addEventListener('securitypolicyviolation', (e) => {
+    if (/connect-src|default-src/.test(e.violatedDirective || e.effectiveDirective || '') && game.pendingOnline) {
+      if (game.online) game.online.close();
+      game.onDisconnect(false);
+    }
+  });
+  function defaultWs() { return serverOk ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host : PUBLIC_WS; }
   function httpFromWs(u) { return u.replace(/^ws/, 'http'); }
   function fetchOnlineHof() {
-    const srv = $('srv').value.trim() || (serverOk ? defaultWs() : '');
+    const srv = $('srv').value.trim() || defaultWs();
     if (!srv) return;
     fetch(httpFromWs(srv) + '/api/hof').then((r) => r.json()).then((l) => { onlineHof = l; if (hofTab === 'on') renderHof(); }).catch(() => {});
   }
@@ -550,14 +559,15 @@
       this.readName();
       let url = $('srv').value.trim();
       if (!url) {
-        if (serverOk) url = defaultWs();
-        else { $('srvBox').open = true; $('srv').focus(); toast('Upiši adresu online poslužitelja', 2500); return; }
+        url = defaultWs();
       }
       if (!/^wss?:\/\//.test(url)) url = url.replace(/^https?:\/\//, (m) => (m === 'https://' ? 'wss://' : 'ws://'));
       if (!/^wss?:\/\//.test(url)) url = 'wss://' + url;
       if ($('srv').value.trim()) store.set('gn_srv', $('srv').value.trim());
-      $('conn').textContent = 'Spajanje…'; $('conn').classList.remove('hidden');
+      $('conn').innerHTML = 'Spajanje…<br><small style="color:#8ea2c8">Ako server spava, buđenje traje do 50 s</small>'; $('conn').classList.remove('hidden');
       try { this.online = new Online(url); } catch (e) { this.onDisconnect(false); return; }
+      clearTimeout(this.connTimer);
+      this.connTimer = setTimeout(() => { if (this.pendingOnline) { this.online.close(); this.onDisconnect(false); } }, 60000);
       this.pendingOnline = true;
     },
     onConnected() {
@@ -574,6 +584,17 @@
       this.pendingOnline = false;
       if (this.src && this.src.kind === 'online') { this.src.close(); this.src = this.backdrop; }
       this.show('menu');
+      if (!wasReady && !serverOk) {
+        // npr. unutar Claude kartice spajanje nije dopušteno – ponudi otvaranje u pregledniku
+        $('conn').innerHTML = '<div style="text-align:center;max-width:280px"><b>Online se igra u pregledniku</b><br>'
+          + '<small style="color:#8ea2c8">Ovdje spajanje na server nije dopušteno.</small><br><br>'
+          + '<a href="' + PLAY_URL + '" target="_blank" rel="noopener" style="display:block;padding:13px;border-radius:12px;background:linear-gradient(135deg,#59c3ff,#7d8bff);color:#06101c;font-weight:800;text-decoration:none">🌐 Otvori online igru</a>'
+          + '<div style="margin-top:8px;font-size:12px;color:#8ea2c8;user-select:text">' + PLAY_URL.replace('https://', '') + '</div>'
+          + '<button id="connX" style="margin-top:10px;background:none;border:0;color:#cfe0ff;font-size:14px;padding:8px;cursor:pointer">Zatvori</button></div>';
+        $('conn').classList.remove('hidden');
+        $('connX').onclick = () => $('conn').classList.add('hidden');
+        return;
+      }
       toast(wasReady ? 'Veza s poslužiteljem prekinuta' : 'Ne mogu se spojiti na poslužitelj', 2600);
     },
     again() {
