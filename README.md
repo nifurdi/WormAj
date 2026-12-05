@@ -1,6 +1,6 @@
 # 🐍 WormAj
 
-**Igraj odmah:** https://gamenik-gns3.onrender.com
+**Igraj odmah:** https://nifurdi.github.io/WormAj/
 
 Primitivna, ali zarazna .io igra: **pojedi ili budi pojeden**.
 
@@ -18,7 +18,7 @@ Primitivna, ali zarazna .io igra: **pojedi ili budi pojeden**.
 | Način | Što treba |
 |---|---|
 | **Offline** – protiv botova | Samo preglednik. Radi i iz `public/index.html` ili `dist/gamenik.html`. |
-| **Online** – protiv ljudi | Pokrenut `server.js` (Node 18+). Botovi popunjavaju svijet dok je malo ljudi. |
+| **Online** – protiv ljudi | Samo preglednik. Igrači se nalaze preko besplatnog javnog MQTT posrednika (`public/p2p.js`); prvi igrač postaje domaćin i njegov preglednik vrti svijet. Botovi popunjavaju svijet dok je malo ljudi. `server.js` i dalje radi kao vlastiti poslužitelj (upiši ga u „Online poslužitelj”). |
 
 ## Pokretanje lokalno
 

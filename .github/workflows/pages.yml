@@ -1,26 +1,25 @@
-name: Objavi offline verziju na GitHub Pages
+name: Objava igre (GitHub Pages)
+
+# svaka promjena u public/ odmah ide na granu gh-pages -> https://nifurdi.github.io/WormAj/
 on:
   push:
     branches: [main]
+    paths: ['public/**', '.github/workflows/pages.yml']
   workflow_dispatch:
+
 permissions:
-  contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: true
+  contents: write
+
 jobs:
-  deploy:
+  objavi:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
         with:
-          path: public
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          fetch-depth: 0
+      - name: public/ -> gh-pages
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git subtree split --prefix public -b gh-pages-novo
+          git push -f origin gh-pages-novo:gh-pages
