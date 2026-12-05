@@ -165,7 +165,7 @@
       this.delay = 70;      // ostale gliste crtamo 70 ms u prošlosti – što bliže stvarnom stanju na serveru
       this.local = null;    // lokalna simulacija vlastite gliste
       this.lastView = performance.now();
-      this.ws = new WebSocket(url);
+      this.ws = url === 'p2p' ? new window.P2PSocket() : new WebSocket(url);
       this.ws.onmessage = (ev) => this.onMsg(ev.data);
       this.ws.onclose = () => { if (!this.closed) game.onDisconnect(this.ready); this.closed = true; };
       this.ws.onerror = () => {};
@@ -256,7 +256,7 @@
       const now = performance.now();
       const dt = this.frameDt || 1 / 60;
       this.frameDt = 0;
-      const rt = now - this.off - this.delay; // vrijeme na serveru koje crtamo
+      const rt = now - this.off - (this.ws.remote ? 180 : this.delay); // preko posrednika snimke stižu rjeđe // vrijeme na serveru koje crtamo
       let A = b[0], B = b[0];
       for (let i = 0; i < b.length; i++) if (b[i].st <= rt) { A = b[i]; B = b[i + 1] || b[i]; }
       const al = B === A ? 1 : Math.max(0, Math.min(1, (rt - A.st) / (B.st - A.st)));
@@ -493,7 +493,7 @@
     const list = hofTab === 'off' ? store.get('gn_hof_off', []) : onlineHof;
     $('hofList').innerHTML = list.length ? list.map((e, i) =>
       `<li><span>${i + 1}.</span><span class="n">${esc(e.name)}</span><span class="m">${Math.round(e.mass)} vol</span><span class="p">${e.pct.toFixed(1)}%</span></li>`).join('')
-      : `<li class="empty">${hofTab === 'off' ? 'Još nema rekorda – budi prvi!' : 'Nema podataka (spoji se na online poslužitelj).'}</li>`;
+      : `<li class="empty">${hofTab === 'off' ? 'Još nema rekorda – budi prvi!' : 'Odigraj online da vidiš rekorde.'}</li>`;
     $('tabOff').classList.toggle('act', hofTab === 'off'); $('tabOn').classList.toggle('act', hofTab === 'on');
   }
   $('tabOff').onclick = () => { hofTab = 'off'; renderHof(); };
@@ -502,8 +502,8 @@
   /* ---------- poslužitelj ---------- */
   const sameOriginServer = /^https?:$/.test(location.protocol);
   let serverOk = false;
-  const PLAY_URL = 'https://gamenik-gns3.onrender.com';   // javna online igra
-  const PUBLIC_WS = 'wss://gamenik-gns3.onrender.com';
+  const PLAY_URL = 'https://nifurdi.github.io/WormAj/';   // javna online igra (GitHub Pages)
+  const PUBLIC_WS = 'p2p';                                  // bez poslužitelja: igrači preko javnog posrednika
   // ako okruženje (npr. Claude kartica) zabrani spajanje, odmah ponudi otvaranje u pregledniku
   document.addEventListener('securitypolicyviolation', (e) => {
     if (/connect-src|default-src/.test(e.violatedDirective || e.effectiveDirective || '') && game.pendingOnline) {
@@ -515,7 +515,7 @@
   function httpFromWs(u) { return u.replace(/^ws/, 'http'); }
   function fetchOnlineHof() {
     const srv = $('srv').value.trim() || defaultWs();
-    if (!srv) return;
+    if (!srv || srv === 'p2p') return;
     fetch(httpFromWs(srv) + '/api/hof').then((r) => r.json()).then((l) => { onlineHof = l; if (hofTab === 'on') renderHof(); }).catch(() => {});
   }
   $('srv').value = store.get('gn_srv', '');
@@ -561,10 +561,10 @@
       if (!url) {
         url = defaultWs();
       }
-      if (!/^wss?:\/\//.test(url)) url = url.replace(/^https?:\/\//, (m) => (m === 'https://' ? 'wss://' : 'ws://'));
-      if (!/^wss?:\/\//.test(url)) url = 'wss://' + url;
+      if (url !== 'p2p' && !/^wss?:\/\//.test(url)) url = url.replace(/^https?:\/\//, (m) => (m === 'https://' ? 'wss://' : 'ws://'));
+      if (url !== 'p2p' && !/^wss?:\/\//.test(url)) url = 'wss://' + url;
       if ($('srv').value.trim()) store.set('gn_srv', $('srv').value.trim());
-      $('conn').innerHTML = 'Spajanje…<br><small style="color:#8ea2c8">Ako server spava, buđenje traje do 50 s</small>'; $('conn').classList.remove('hidden');
+      $('conn').innerHTML = 'Spajanje…<br><small style="color:#8ea2c8">Tražim ostale igrače…</small>'; $('conn').classList.remove('hidden');
       try { this.online = new Online(url); } catch (e) { this.onDisconnect(false); return; }
       clearTimeout(this.connTimer);
       this.connTimer = setTimeout(() => { if (this.pendingOnline) { this.online.close(); this.onDisconnect(false); } }, 60000);
@@ -673,5 +673,6 @@
     requestAnimationFrame(frame);
   }
   game.init();
+  window.WormAjGame = game; // za testove
   requestAnimationFrame(frame);
 })();
